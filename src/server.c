@@ -128,7 +128,8 @@ static int OpenSocket(int family, int type, uint16_t port)
 }
 
 bool ServerOpen(Server *server, Cache *cache, UpstreamPool *upstreams,
-                const Blocklist *blocklist, const HostMap *hosts,
+                const Blocklist *blocklist, const Allowlist *allowlist,
+                const HostMap *hosts,
                 UpstreamPool *ptrRouter, const uint8_t *ptrPrefix,
                 uint8_t ptrPrefixBits,
                 Arena *connArena, Arena *txArena, uint16_t port)
@@ -139,6 +140,7 @@ bool ServerOpen(Server *server, Cache *cache, UpstreamPool *upstreams,
     server->upstreams      = upstreams;
     server->ptrRouter      = ptrRouter;
     server->blocklist      = blocklist;
+    server->allowlist      = allowlist;
     server->hosts          = hosts;
     server->nextGeneration = 1;
     server->watchFd        = -1;
@@ -954,7 +956,8 @@ static Handled HandleQuery(Server *server, const uint8_t *query, size_t queryLen
     /* Answered here, so a blocked name never reaches the upstream and never
        takes a cache slot. */
     if(server->blocklist != NULL
-       && BlocklistContains(server->blocklist, &question.name))
+       && BlocklistContains(server->blocklist, &question.name)
+       && !AllowlistContains(server->allowlist, &question.name))
     {
         server->blocked++;
 

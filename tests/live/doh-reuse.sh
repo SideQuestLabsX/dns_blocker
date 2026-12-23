@@ -34,6 +34,7 @@ Build "$work/build" "-DCFG_DNS_PORT=$LIVE_PORT \
  -DCFG_TLS_CA_DER_PATH=$(Quoted "$ca") \
  -DCFG_BLOCKLIST_PATH=NULL \
  -DCFG_HOSTS_PATH=NULL \
+ -DCFG_ALLOWLIST_PATH=NULL \
  -DCFG_TLS_IDLE_MS=600000"
 
 bin=$work/build/dns_blocker

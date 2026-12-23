@@ -1,8 +1,8 @@
 #!/bin/sh
 set -eu
 
-VERSION=3.6.7
-SHA256=a7e8bcbec0e6f761b4af24f25677626b35f762f68eef79c08677a363212d11f6
+VERSION=3.6.8
+SHA256=bc54b818e87f49c0b3281dd85d24adaede0e63b4e822e3fbd49c005a38b9595b
 URL="https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-$VERSION/mbedtls-$VERSION.tar.bz2"
 
 root=${1:?output directory required}

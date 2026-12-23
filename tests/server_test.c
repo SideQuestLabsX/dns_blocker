@@ -1,5 +1,6 @@
 #define _GNU_SOURCE
 
+#include "allowlist.h"
 #include "arena.h"
 #include "blocklist.h"
 #include "cache.h"
@@ -363,8 +364,10 @@ typedef struct
     Arena        connArena;
     Arena        txArena;
     Arena        hostsArena;
+    Arena        allowlistArena;
     Cache        cache;
     Blocklist    blocklist;
+    Allowlist    allowlist;
     HostMap      hosts;
     UpstreamPool upstreams;
     UpstreamPool ptrRouter;
@@ -422,14 +425,16 @@ static bool FixtureStart(Fixture *fix, uint32_t ttl, int padding, bool bSilent,
        || !ArenaCarve(&fix->arena, &fix->connArena, ARENA_CONN_BYTES)
        || !ArenaCarve(&fix->arena, &fix->txArena, ARENA_TXTABLE_BYTES)
        || !ArenaCarve(&fix->arena, &fix->hostsArena, ARENA_HOSTS_BYTES)
+       || !ArenaCarve(&fix->arena, &fix->allowlistArena, ARENA_ALLOWLIST_BYTES)
        || !HostsLoad(&fix->hosts, &fix->hostsArena, NULL)
+       || !AllowlistLoad(&fix->allowlist, &fix->allowlistArena, NULL)
        || !UpstreamPoolAdd(&fix->upstreams, "127.0.0.1", UPSTREAM_PORT)
        || (bPtrRoute
            && !UpstreamPoolAdd(&fix->ptrRouter, "127.0.0.1", UPSTREAM_PORT)))
         goto fail;
 
     if(!ServerOpen(&fix->server, &fix->cache, &fix->upstreams,
-                   &fix->blocklist, &fix->hosts,
+                   &fix->blocklist, &fix->allowlist, &fix->hosts,
                    bPtrRoute ? &fix->ptrRouter : NULL,
                    bPtrRoute ? G_PTR_PREFIX : NULL,
                    bPtrRoute ? 24 : 0,
@@ -2040,6 +2045,70 @@ static void TestBlockedNameIsRefusedLocally(void)
     FixtureDown(&fix);
 }
 
+static void TestAllowlistOverridesBlocklist(void)
+{
+    Fixture fix;
+    uint8_t query[512];
+    uint8_t reply[2048];
+
+    if(!FixtureUp(&fix, 300, 0, false))
+    {
+        fprintf(G_OUT, "SKIP allowlist: cannot bind test ports\n");
+        return;
+    }
+
+    TrieBuild(&fix.blocklist);
+
+    /* Exact match unblocks blocked.example.com, leaving subdomains blocked */
+    CHECK(NameOf("blocked.example.com", &fix.allowlist.entries[0].name));
+    fix.allowlist.entries[0].bSubtree = false;
+    /* Subtree match unblocks ok.blocked.example.com and anything beneath it */
+    CHECK(NameOf("ok.blocked.example.com", &fix.allowlist.entries[1].name));
+    fix.allowlist.entries[1].bSubtree = true;
+    fix.allowlist.count = 2;
+
+    int client = ConnectLoopback(SERVER_PORT, SOCK_DGRAM);
+    CHECK(client >= 0);
+
+    size_t len = BuildQuery(query, sizeof query, 0x5401,
+                            "blocked.example.com", WIRE_TYPE_A);
+    send(client, query, len, 0);
+    Pump(&fix.server, 6);
+    ssize_t got = recv(client, reply, sizeof reply, MSG_DONTWAIT);
+    CHECK(got > (ssize_t)WIRE_HEADER_BYTES);
+    if(got > 0)
+        CHECK((MsgFlags(reply, (size_t)got) & 0x000Fu) == MSG_RCODE_NOERROR);
+    CHECK(fix.server.blocked == 0);
+    CHECK(fix.server.forwarded == 1);
+
+    /* Unlisted subdomain stays blocked */
+    len = BuildQuery(query, sizeof query, 0x5402,
+                     "ads.blocked.example.com", WIRE_TYPE_A);
+    send(client, query, len, 0);
+    PumpBriefly(&fix.server, 4);
+    got = recv(client, reply, sizeof reply, MSG_DONTWAIT);
+    CHECK(got > (ssize_t)WIRE_HEADER_BYTES);
+    if(got > 0)
+        CHECK((MsgFlags(reply, (size_t)got) & 0x000Fu) == MSG_RCODE_NXDOMAIN);
+    CHECK(fix.server.blocked == 1);
+    CHECK(fix.server.forwarded == 1);
+
+    /* Subtree-allowed child is forwarded */
+    len = BuildQuery(query, sizeof query, 0x5403,
+                     "deep.ok.blocked.example.com", WIRE_TYPE_A);
+    send(client, query, len, 0);
+    Pump(&fix.server, 6);
+    got = recv(client, reply, sizeof reply, MSG_DONTWAIT);
+    CHECK(got > (ssize_t)WIRE_HEADER_BYTES);
+    if(got > 0)
+        CHECK((MsgFlags(reply, (size_t)got) & 0x000Fu) == MSG_RCODE_NOERROR);
+    CHECK(fix.server.blocked == 1);
+    CHECK(fix.server.forwarded == 2);
+
+    close(client);
+    FixtureDown(&fix);
+}
+
 static void TestCloseCancelsActiveProbe(void)
 {
     int fds[2];
@@ -2108,6 +2177,7 @@ int main(void)
 #endif
     TestTcpClientVanishingMidQuery();
     TestBlockedNameIsRefusedLocally();
+    TestAllowlistOverridesBlocklist();
     TestLocalNamesAreAnsweredHere();
     TestUnknownLocalPtrGoesToRouter();
     TestCloseCancelsActiveProbe();

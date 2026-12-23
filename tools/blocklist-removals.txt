@@ -14,6 +14,5 @@
 #
 # Format:
 #   name.example    # YYYY-MM-DD, what broke, who reported it
-#
-# No entries yet. A name is added here only after the false positive is
-# confirmed against the source that carries it.
+tdms.saglik.gov.tr      # 2026-12-24, Turkish Ministry of Health TDMS application endpoint in oisd-big, operator
+analitik.turkiye.gov.tr # 2026-12-24, e-Devlet service breakage under hagezi-max, operator

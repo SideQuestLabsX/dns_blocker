@@ -1,6 +1,7 @@
 #ifndef DNS_BLOCKER_SERVER_H
 #define DNS_BLOCKER_SERVER_H
 
+#include "allowlist.h"
 #include "arena.h"
 #include "blocklist.h"
 #include "cache.h"
@@ -77,6 +78,7 @@ typedef struct
     UpstreamPool    *upstreams;
     UpstreamPool    *ptrRouter;
     const Blocklist *blocklist;
+    const Allowlist *allowlist;
     const HostMap   *hosts;
     Connection  *conns;
     Transaction *transactions;
@@ -133,7 +135,8 @@ typedef struct
    IPv4-only host. The report matters, because a client that reaches an ISP
    resolver over IPv6 bypasses this daemon. */
 bool ServerOpen(Server *server, Cache *cache, UpstreamPool *upstreams,
-                const Blocklist *blocklist, const HostMap *hosts,
+                const Blocklist *blocklist, const Allowlist *allowlist,
+                const HostMap *hosts,
                 UpstreamPool *ptrRouter, const uint8_t *ptrPrefix,
                 uint8_t ptrPrefixBits,
                 Arena *connArena, Arena *txArena, uint16_t port);

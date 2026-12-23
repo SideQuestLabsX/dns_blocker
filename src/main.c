@@ -1,5 +1,6 @@
 #define _GNU_SOURCE
 
+#include "allowlist.h"
 #include "arena.h"
 #include "blocklist.h"
 #include "cache.h"
@@ -24,23 +25,26 @@
 
 #define ARENA_CARVE_ALIGN _Alignof(max_align_t)
 
-#define ARENA_REM_AFTER_CACHE   (ARENA_TOTAL_BYTES - ARENA_CACHE_BYTES)
-#define ARENA_REM_AFTER_TXTABLE (ARENA_REM_AFTER_CACHE - ARENA_TXTABLE_BYTES)
-#define ARENA_REM_AFTER_CONN    (ARENA_REM_AFTER_TXTABLE - ARENA_CONN_BYTES)
-#define ARENA_REM_AFTER_HOSTS   (ARENA_REM_AFTER_CONN - ARENA_HOSTS_BYTES)
-#define ARENA_REM_AFTER_TLS     (ARENA_REM_AFTER_HOSTS - ARENA_TLS_BYTES)
+#define ARENA_REM_AFTER_CACHE     (ARENA_TOTAL_BYTES - ARENA_CACHE_BYTES)
+#define ARENA_REM_AFTER_TXTABLE   (ARENA_REM_AFTER_CACHE - ARENA_TXTABLE_BYTES)
+#define ARENA_REM_AFTER_CONN      (ARENA_REM_AFTER_TXTABLE - ARENA_CONN_BYTES)
+#define ARENA_REM_AFTER_HOSTS     (ARENA_REM_AFTER_CONN - ARENA_HOSTS_BYTES)
+#define ARENA_REM_AFTER_ALLOWLIST (ARENA_REM_AFTER_HOSTS - ARENA_ALLOWLIST_BYTES)
+#define ARENA_REM_AFTER_TLS       (ARENA_REM_AFTER_ALLOWLIST - ARENA_TLS_BYTES)
 
 _Static_assert(ARENA_CACHE_BYTES <= ARENA_TOTAL_BYTES &&
                ARENA_TXTABLE_BYTES <= ARENA_REM_AFTER_CACHE &&
                ARENA_CONN_BYTES <= ARENA_REM_AFTER_TXTABLE &&
                ARENA_HOSTS_BYTES <= ARENA_REM_AFTER_CONN &&
-               ARENA_TLS_BYTES <= ARENA_REM_AFTER_HOSTS &&
+               ARENA_ALLOWLIST_BYTES <= ARENA_REM_AFTER_HOSTS &&
+               ARENA_TLS_BYTES <= ARENA_REM_AFTER_ALLOWLIST &&
                ARENA_SPARE_BYTES == ARENA_REM_AFTER_TLS,
                "arena slices must sum to ARENA_TOTAL_BYTES");
 _Static_assert(ARENA_CACHE_BYTES % ARENA_CARVE_ALIGN == 0 &&
                ARENA_TXTABLE_BYTES % ARENA_CARVE_ALIGN == 0 &&
                ARENA_CONN_BYTES % ARENA_CARVE_ALIGN == 0 &&
                ARENA_HOSTS_BYTES % ARENA_CARVE_ALIGN == 0 &&
+               ARENA_ALLOWLIST_BYTES % ARENA_CARVE_ALIGN == 0 &&
                ARENA_TLS_BYTES % ARENA_CARVE_ALIGN == 0 &&
                ARENA_SPARE_BYTES % ARENA_CARVE_ALIGN == 0 &&
                ARENA_TOTAL_BYTES % ARENA_CARVE_ALIGN == 0,
@@ -53,6 +57,7 @@ typedef struct
     Arena txTable;
     Arena conn;
     Arena hosts;
+    Arena allowlist;
     Arena tls;
 } Memory;
 
@@ -69,11 +74,12 @@ static bool MemoryInit(Memory *mem)
     if(!ArenaInit(&mem->root, ARENA_TOTAL_BYTES))
         return false;
 
-    return ArenaCarve(&mem->root, &mem->cache,   ARENA_CACHE_BYTES)
-        && ArenaCarve(&mem->root, &mem->txTable, ARENA_TXTABLE_BYTES)
-        && ArenaCarve(&mem->root, &mem->conn,    ARENA_CONN_BYTES)
-        && ArenaCarve(&mem->root, &mem->hosts,   ARENA_HOSTS_BYTES)
-        && ArenaCarve(&mem->root, &mem->tls,     ARENA_TLS_BYTES);
+    return ArenaCarve(&mem->root, &mem->cache,     ARENA_CACHE_BYTES)
+        && ArenaCarve(&mem->root, &mem->txTable,   ARENA_TXTABLE_BYTES)
+        && ArenaCarve(&mem->root, &mem->conn,      ARENA_CONN_BYTES)
+        && ArenaCarve(&mem->root, &mem->hosts,     ARENA_HOSTS_BYTES)
+        && ArenaCarve(&mem->root, &mem->allowlist, ARENA_ALLOWLIST_BYTES)
+        && ArenaCarve(&mem->root, &mem->tls,       ARENA_TLS_BYTES);
 }
 
 static const char *const G_UPSTREAM_ADDRS[] = CFG_UPSTREAM_ADDRS;
@@ -122,7 +128,8 @@ static bool ConfigurePtrRoute(UpstreamPool *router, uint8_t prefix[4])
     return true;
 }
 
-static void Report(const Memory *mem, const Blocklist *list, const Cache *cache,
+static void Report(const Memory *mem, const Blocklist *list,
+                   const Allowlist *allowlist, const Cache *cache,
                    const HostMap *hosts, const UpstreamPool *upstreams)
 {
     printf("arena     %zu bytes\n", mem->root.size);
@@ -131,6 +138,7 @@ static void Report(const Memory *mem, const Blocklist *list, const Cache *cache,
     printf("txtable   %zu\n", mem->txTable.size);
     printf("conn      %zu (%d slots)\n", mem->conn.size, CFG_TCP_SLOTS);
     printf("hosts     %zu (%zu names)\n", mem->hosts.size, hosts->count);
+    printf("allowlist %zu (%zu rules)\n", mem->allowlist.size, allowlist->count);
     printf("tls       %zu\n", mem->tls.size);
     printf("spare     %zu\n", ArenaRemaining(&mem->root));
     printf("blocklist %zu (%s)\n", list->size, BlocklistSourceName(list->source));
@@ -343,19 +351,80 @@ static int ReportStatus(int argc, char **argv)
     return EXIT_SUCCESS;
 }
 
+static int CheckDomain(int argc, char **argv)
+{
+    if(argc != 3)
+    {
+        fputs("usage: dns_blocker --check <domain>\n", stderr);
+        return EXIT_FAILURE;
+    }
+
+    WireName name;
+    if(!WireEncodeName(argv[2], &name))
+    {
+        fprintf(stderr, "dns_blocker: invalid domain: %s\n", argv[2]);
+        return EXIT_FAILURE;
+    }
+
+    Arena     arena = { 0 };
+    Allowlist allowlist;
+    Blocklist list;
+
+    if(!ArenaInit(&arena, ARENA_ALLOWLIST_BYTES))
+    {
+        fputs("dns_blocker: arena reservation failed\n", stderr);
+        return EXIT_FAILURE;
+    }
+
+    if(!AllowlistLoad(&allowlist, &arena, CFG_ALLOWLIST_PATH))
+    {
+        fputs("dns_blocker: allowlist slice too small\n", stderr);
+        ArenaRelease(&arena);
+        return EXIT_FAILURE;
+    }
+
+    (void)BlocklistLoad(&list, CFG_BLOCKLIST_PATH);
+
+    int rc = EXIT_SUCCESS;
+    if(BlocklistContains(&list, &name))
+    {
+        if(AllowlistContains(&allowlist, &name))
+        {
+            puts("allowed (allowlist)");
+        }
+        else
+        {
+            puts("blocked");
+            rc = 2;
+        }
+    }
+    else
+    {
+        puts("allowed");
+    }
+
+    BlocklistUnload(&list);
+    ArenaRelease(&arena);
+    return rc;
+}
+
 int main(int argc, char **argv)
 {
     if(argc > 1)
     {
         if(strcmp(argv[1], "--status") == 0)
             return ReportStatus(argc, argv);
+        if(strcmp(argv[1], "--check") == 0)
+            return CheckDomain(argc, argv);
 
-        fputs("usage: dns_blocker [--status [path]]\n", stderr);
+        fputs("usage: dns_blocker [--status [path] | --check <domain>]\n",
+              stderr);
         return EXIT_FAILURE;
     }
 
     Memory    mem;
     Blocklist list;
+    Allowlist allowlist;
     HostMap   hosts;
     char        tierText[CFG_BLOCKLIST_TIER_BYTES];
     const char *tier = SyncLoadTier(CFG_BLOCKLIST_TIER_PATH, tierText,
@@ -494,9 +563,22 @@ int main(int argc, char **argv)
         return EXIT_FAILURE;
     }
 
-    Report(&mem, &list, &cache, &hosts, &upstreams);
+    const char *allowPath = CFG_ALLOWLIST_PATH;
+    if(!AllowlistLoad(&allowlist, &mem.allowlist, allowPath))
+    {
+        fputs("dns_blocker: allowlist slice too small\n", stderr);
+        BlocklistUnload(&list);
+#if defined(PROFILE_ENCRYPTED)
+        TlsBackendFree(&tls);
+        TrustUnload(&trust);
+#endif
+        ArenaRelease(&mem.root);
+        return EXIT_FAILURE;
+    }
 
-    if(!ServerOpen(&server, &cache, &upstreams, &list, &hosts,
+    Report(&mem, &list, &allowlist, &cache, &hosts, &upstreams);
+
+    if(!ServerOpen(&server, &cache, &upstreams, &list, &allowlist, &hosts,
                    bPtrRoute ? &ptrRouter : NULL,
                    bPtrRoute ? ptrPrefix : NULL, CFG_PTR_LOCAL_PREFIX_BITS,
                    &mem.conn, &mem.txTable, CFG_DNS_PORT))

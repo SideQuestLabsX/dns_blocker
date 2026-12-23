@@ -89,7 +89,7 @@ slack. Sizes must sum to `ARENA_TOTAL_BYTES` and stay aligned to
 
 ```sh
 make PROFILE=encrypted \
-  FEATURES='-DARENA_TOTAL_BYTES=2719744u -DARENA_TLS_BYTES=786432u'
+  FEATURES='-DARENA_TOTAL_BYTES=2785280u -DARENA_TLS_BYTES=786432u'
 ```
 
 The daemon serves TCP on port 53. A response that is larger than the UDP
@@ -103,7 +103,7 @@ payload size gets the `TC` bit, and the client sends the query again over TCP.
 | `encrypted` | Adds mbedTLS, DoH and DoT upstream |
 
 The default is `encrypted`. The build downloads
-the pinned mbedTLS 3.6.7 release, verifies its SHA-256 digest and compiles it
+the pinned mbedTLS 3.6.8 release, verifies its SHA-256 digest and compiles it
 with the fixed-buffer allocator enabled. It needs `curl`, `python3` and
 `sha256sum`.
 
@@ -220,6 +220,28 @@ meant. To unblock a child, name the child.
 
 This is a correction to the published list, not a per-device preference, and it
 takes effect only when a new list publishes.
+
+### Per-device allowlist
+
+`CFG_ALLOWLIST_PATH` (default `/etc/dns_blocker/allowlist`) lists domains that
+this device should never block, one rule per line, with `#` comments:
+
+```text
+analitik.turkiye.gov.tr
+*.turkiye.gov.tr
+```
+
+A bare domain matches only that exact name. A leading `*.` matches the apex and
+every subdomain below it on label boundaries. The file is read once at boot
+into a fixed arena slice (`ARENA_ALLOWLIST_BYTES`, up to `CFG_ALLOWLIST_MAX`
+rules) and consulted only when a name hits the blocklist. A missing file or
+`CFG_ALLOWLIST_PATH=NULL` leaves the allowlist empty.
+
+Test whether a name is blocked or allowed against the active trie and allowlist:
+
+```sh
+dns_blocker --check analitik.turkiye.gov.tr
+```
 
 `CFG_BLOCKLIST_TIER` selects the tier a build downloads. The same asset name is
 used for the download and digest lookup, so a run cannot fetch one tier and

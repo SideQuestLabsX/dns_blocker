@@ -25,7 +25,7 @@
    boot. See blocklist.h. The supervisor owns output routing, so the daemon
    writes lines and keeps no log buffer. */
 #ifndef ARENA_TOTAL_BYTES
-  #define ARENA_TOTAL_BYTES     KIB(2272)
+  #define ARENA_TOTAL_BYTES     KIB(2336)
 #endif
 #ifndef ARENA_CACHE_BYTES
   #define ARENA_CACHE_BYTES     KIB(1536)
@@ -38,6 +38,9 @@
 #endif
 #ifndef ARENA_HOSTS_BYTES
   #define ARENA_HOSTS_BYTES     KIB(32)
+#endif
+#ifndef ARENA_ALLOWLIST_BYTES
+  #define ARENA_ALLOWLIST_BYTES KIB(64)
 #endif
 
 #if defined(PROFILE_ENCRYPTED)
@@ -117,6 +120,15 @@
 #endif
 #ifndef CFG_LOCAL_TTL_SEC
   #define CFG_LOCAL_TTL_SEC     60
+#endif
+
+/* Per-device allowlist. One domain per line, or `*.example.com` for a domain
+   and every subdomain below it. Missing file or NULL disables it. */
+#ifndef CFG_ALLOWLIST_PATH
+  #define CFG_ALLOWLIST_PATH    "/etc/dns_blocker/allowlist"
+#endif
+#ifndef CFG_ALLOWLIST_MAX
+  #define CFG_ALLOWLIST_MAX     128
 #endif
 
 /* DNS rebinding: a public name answering with a private address points a client

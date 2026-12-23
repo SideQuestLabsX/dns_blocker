@@ -26,7 +26,7 @@ that sets either one carries the trie's terms into the binary it produces.
 
 ## Mbed TLS
 
-The `encrypted` profile links Mbed TLS 3.6.7 statically. `tools/build-mbedtls.sh`
+The `encrypted` profile links Mbed TLS 3.6.8 statically. `tools/build-mbedtls.sh`
 downloads the release archive and verifies its SHA-256 digest. No Mbed TLS
 source is kept in this repository. The `minimal` profile contains no Mbed TLS
 code.
@@ -486,7 +486,6 @@ are excluded, so every source below is GPL-3.0 or GPL-3.0 compatible.
 | [tiuxo/hosts](https://github.com/tiuxo/hosts) via `data/tiuxo` | every tier | CC BY 4.0 |
 | [KADhosts](https://kadantiscam.netlify.app/) via `data/KADhosts` | every tier | CC BY-SA 4.0 |
 | [minecraft-hosts](https://github.com/jamiemansfield/minecraft-hosts) via `data/minecraft-hosts` | every tier | CC0-1.0 |
-| [URLHaus](https://urlhaus.abuse.ch/) via `data/URLHaus` | every tier | CC0-1.0 |
 | [hagezi/dns-blocklists](https://github.com/hagezi/dns-blocklists) light | the `compact` base | GPL-3.0 |
 | [hagezi/dns-blocklists](https://github.com/hagezi/dns-blocklists) pro | the `standard` base | GPL-3.0 |
 | [hagezi/dns-blocklists](https://github.com/hagezi/dns-blocklists) ultimate | the `aggressive` base | GPL-3.0 |
@@ -517,7 +516,7 @@ in the release, they provide the corresponding source for each trie.
 ### Creative Commons sources
 
 `adaway.org` is CC BY 3.0, `tiuxo` is CC BY 4.0, `KADhosts` is CC BY-SA 4.0, and
-`minecraft-hosts` and `URLHaus` are CC0-1.0. Each of these licenses is satisfied
+`minecraft-hosts` is CC0-1.0. Each of these licenses is satisfied
 by supplying its canonical URI rather than its full text: CC BY 3.0 section 4(a)
 asks for "a copy of, or the Uniform Resource Identifier for, this License", and
 the 4.0 licenses accept a URI or hyperlink in section 3(a)(1).
@@ -532,8 +531,7 @@ the 4.0 licenses accept a URI or hyperlink in section 3(a)(1).
 Attribution, as those licenses require: AdAway (https://adaway.org/), tiuxo
 (https://github.com/tiuxo/hosts), KADhosts
 (https://kadantiscam.netlify.app/), minecraft-hosts
-(https://github.com/jamiemansfield/minecraft-hosts), URLHaus by abuse.ch
-(https://urlhaus.abuse.ch/).
+(https://github.com/jamiemansfield/minecraft-hosts).
 
 ### StevenBlack/hosts
 

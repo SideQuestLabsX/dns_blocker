@@ -76,12 +76,11 @@ source sb-adaway       100   CC-BY-3.0     https://raw.githubusercontent.com/Ste
 source sb-tiuxo        50    CC-BY-4.0     https://raw.githubusercontent.com/StevenBlack/hosts/master/data/tiuxo/hosts
 source sb-kadhosts     1000  CC-BY-SA-4.0  https://raw.githubusercontent.com/StevenBlack/hosts/master/data/KADhosts/hosts
 source sb-minecraft    1     CC0-1.0       https://raw.githubusercontent.com/StevenBlack/hosts/master/data/minecraft-hosts/hosts
-source sb-urlhaus      1     CC0-1.0       https://raw.githubusercontent.com/StevenBlack/hosts/master/data/URLHaus/hosts
 
 group  stevenblack sb-stevenblack sb-baddboyz sb-hostsvn sb-uncheckyads
 group  stevenblack sb-2o7net sb-dead sb-risk sb-spam
 group  stevenblack sb-adaway sb-tiuxo sb-kadhosts
-group  stevenblack sb-minecraft sb-urlhaus
+group  stevenblack sb-minecraft
 
 source hagezi-lite   5000   GPL-3.0-only https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/light-onlydomains.txt
 source hagezi-pro    50000  GPL-3.0-only https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/pro-onlydomains.txt

@@ -298,7 +298,7 @@ else
 endif
 
 TEST_BIN := $(BUILD)/wire_test $(BUILD)/cache_test $(BUILD)/msg_test \
-	$(BUILD)/verify_test $(BUILD)/blocklist_test $(BUILD)/listline_test \
+	$(BUILD)/verify_test $(BUILD)/blocklist_test $(BUILD)/allowlist_test $(BUILD)/listline_test \
 	$(BUILD)/hosts_test $(BUILD)/latency_test $(BUILD)/upstream_test \
 	$(BUILD)/fetch_test $(BUILD)/sync_test $(BUILD)/status_test \
 	$(BUILD)/server_test $(BUILD)/tls_test $(BUILD)/arena_test $(BUILD)/trust_test \
@@ -313,6 +313,7 @@ test: $(TEST_BIN)
 	@$(BUILD)/msg_test
 	@$(BUILD)/verify_test
 	@$(BUILD)/blocklist_test
+	@$(BUILD)/allowlist_test
 	@$(BUILD)/listline_test
 	@$(BUILD)/hosts_test
 	@$(BUILD)/latency_test
@@ -347,6 +348,9 @@ $(BUILD)/verify_test: tests/verify_test.c src/verify.c src/wire.c $(HDR) | $(BUI
 
 $(BUILD)/blocklist_test: tests/blocklist_test.c src/blocklist.c src/wire.c $(EMBED_SRC) $(HDR) tools/trieimage.h | $(BUILD)
 	$(CC) $(TEST_CFLAGS) -Itools $(filter %.c,$^) -o $@
+
+$(BUILD)/allowlist_test: tests/allowlist_test.c src/allowlist.c src/wire.c src/arena.c $(HDR) | $(BUILD)
+	$(CC) $(TEST_CFLAGS) $(filter %.c,$^) -o $@
 
 # The generator's line parsing. Header-only, so the tool and the test read the
 # same code rather than two copies of one format
@@ -399,7 +403,7 @@ $(BUILD)/tls_backend_test: tests/tls_backend_test.c src/tls.c src/arena.c $(HDR)
 	$(CC) $(TEST_CFLAGS) -DPROFILE_ENCRYPTED=1 -I$(MBEDTLS_SOURCE_DIR)/include $(filter %.c,$^) -o $@ $(LIBS)
 
 # Binds loopback sockets and drives a real query through the whole path
-$(BUILD)/server_test: tests/server_test.c src/server.c src/qlog.c src/upstream.c src/latency.c src/msg.c src/cache.c src/verify.c src/blocklist.c src/hosts.c src/wire.c src/arena.c $(EMBED_SRC) $(HDR) tools/trieimage.h | $(BUILD)
+$(BUILD)/server_test: tests/server_test.c src/server.c src/qlog.c src/upstream.c src/latency.c src/msg.c src/cache.c src/verify.c src/blocklist.c src/allowlist.c src/hosts.c src/wire.c src/arena.c $(EMBED_SRC) $(HDR) tools/trieimage.h | $(BUILD)
 	$(CC) $(TEST_CFLAGS) -Itools -DCFG_UPSTREAM_TIMEOUT_MS=120 $(filter %.c,$^) -o $@ -lpthread
 
 $(BUILD)/trust_test: tests/trust_test.c src/trust.c $(HDR) | $(BUILD)
@@ -414,7 +418,7 @@ $(BUILD)/tls_test: tests/tls_test.c src/tls.c src/arena.c $(HDR) | $(BUILD)
 # Sanitizer-free copies of the pure tests, built with the shipped flags so they
 # cross-compile and run under qemu-user on the target instruction set. This is
 # the only way the byte-wise field reads get exercised on real ARM
-XTEST := $(BUILD)/wire_test_native $(BUILD)/cache_test_native $(BUILD)/msg_test_native $(BUILD)/verify_test_native $(BUILD)/blocklist_test_native $(BUILD)/hosts_test_native $(BUILD)/fetch_test_native $(BUILD)/status_test_native $(BUILD)/trust_test_native
+XTEST := $(BUILD)/wire_test_native $(BUILD)/cache_test_native $(BUILD)/msg_test_native $(BUILD)/verify_test_native $(BUILD)/blocklist_test_native $(BUILD)/allowlist_test_native $(BUILD)/hosts_test_native $(BUILD)/fetch_test_native $(BUILD)/status_test_native $(BUILD)/trust_test_native
 
 ifeq ($(PROFILE),encrypted)
   XTEST += $(BUILD)/upstream_dot_test_native $(BUILD)/tls_backend_test_native
@@ -444,6 +448,9 @@ $(BUILD)/verify_test_native: tests/verify_test.c src/verify.c src/wire.c $(HDR) 
 
 $(BUILD)/blocklist_test_native: tests/blocklist_test.c src/blocklist.c src/wire.c $(EMBED_SRC) $(HDR) tools/trieimage.h | $(BUILD)
 	$(CC) $(CFLAGS) -Itools $(filter %.c,$^) -o $@
+
+$(BUILD)/allowlist_test_native: tests/allowlist_test.c src/allowlist.c src/wire.c src/arena.c $(HDR) | $(BUILD)
+	$(CC) $(CFLAGS) $(filter %.c,$^) -o $@
 
 $(BUILD)/hosts_test_native: tests/hosts_test.c src/hosts.c src/wire.c src/arena.c $(HDR) | $(BUILD)
 	$(CC) $(CFLAGS) $(filter %.c,$^) -o $@
